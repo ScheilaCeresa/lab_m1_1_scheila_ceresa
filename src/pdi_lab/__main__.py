@@ -342,12 +342,145 @@ def quant_2(input_path, output_path):
     new_image.save(output_path)
 
 
+## =========================================================================================
+
+## Parte m1.2 
+
+def validate_gray(image):
+    if image.mode != "L":
+        raise ValueError(
+            f"A operação exige uma imagem em níveis de cinza (L). "
+            f"Tipo recebido: {image.mode}"
+        )
+
+
+def limit_value(value):
+    if value < 0:
+        return 0
+    if value > 255:
+        return 255
+    return round(value)
+
+
+def brightness(input_path, output_path, b):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+            pixel = image.getpixel((x, y))
+
+            new_pixel = pixel + b
+            new_pixel = limit_value(new_pixel)
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+
+def contrast(input_path, output_path, alpha):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+            pixel = image.getpixel((x, y))
+
+            new_pixel = alpha * (pixel - 128) + 128
+            new_pixel = limit_value(new_pixel)
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+
+def negative(input_path, output_path):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+            pixel = image.getpixel((x, y))
+
+            new_pixel = 255 - pixel
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+
+def threshold(input_path, output_path, threshold_value):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    if threshold_value < 0 or threshold_value > 255:
+        raise ValueError(
+            "O limiar deve estar entre 0 e 255."
+        )
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+            pixel = image.getpixel((x, y))
+
+            if pixel < threshold_value:
+                new_pixel = 0
+            else:
+                new_pixel = 255
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+def histogram(input_path, output_path):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    histogram = [0] * 256
+
+    width, height = image.size
+
+    for y in range(height):
+        for x in range(width):
+            pixel = image.getpixel((x, y))
+
+            histogram[pixel] += 1
+
+    with open(output_path, "w", encoding="utf-8") as file:
+        file.write("intensidade,quantidade\n")
+
+        for intensity in range(256):
+            file.write(
+                f"{intensity},{histogram[intensity]}\n"
+            )
+
+
+
 def main():
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--input", required=True)
     parser.add_argument("--output")
     parser.add_argument("--operation", required=True)
+    parser.add_argument("--b", type=int)
+    parser.add_argument("--alpha", type=float)
+    parser.add_argument("--threshold", type=int)
 
     args = parser.parse_args()
 
@@ -383,6 +516,27 @@ def main():
 
     elif args.operation == "quant_2":
         quant_2(args.input, args.output)
+
+    elif args.operation == "brightness":
+        if args.b is None:
+            parser.error("A operação brightness exige --b.")
+        brightness(args.input, args.output, args.b)
+
+    elif args.operation == "contrast":
+        if args.alpha is None:
+            parser.error("A operação contrast exige --alpha.")
+        contrast(args.input, args.output, args.alpha)
+
+    elif args.operation == "negative":
+        negative(args.input, args.output)
+
+    elif args.operation == "threshold":
+        if args.threshold is None:
+            parser.error("A operação threshold exige --threshold.")
+        threshold(args.input, args.output, args.threshold)
+
+    elif args.operation == "histogram":
+        histogram(args.input, args.output)
 
     else:
         print(f"Operação não implementada: {args.operation}")
