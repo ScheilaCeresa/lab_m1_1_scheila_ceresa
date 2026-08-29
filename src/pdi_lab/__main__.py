@@ -1,6 +1,6 @@
 import argparse
 from PIL import Image
-
+import math
 
 def validate_rgb(image):
     if image.mode != "RGB":
@@ -471,6 +471,477 @@ def histogram(input_path, output_path):
             )
 
 
+## =========================================================================================
+
+## Parte m1.3
+
+def get_pixel_replicate(image, x, y):
+    width, height = image.size
+
+    if x < 0:
+        x = 0
+    elif x >= width:
+        x = width - 1
+
+    if y < 0:
+        y = 0
+    elif y >= height:
+        y = height - 1
+
+    return image.getpixel((x, y))
+
+
+def validate_kernel(kernel):
+    if not kernel:
+        raise ValueError("O kernel não pode estar vazio.")
+
+    size = len(kernel)
+
+    for row in kernel:
+        if len(row) != size:
+            raise ValueError("O kernel deve ser quadrado.")
+
+    if size % 2 == 0:
+        raise ValueError("O kernel deve possuir dimensão ímpar.")
+
+
+def convolution(input_path, output_path, kernel, border="ignore"):
+    image = open_image(input_path)
+
+    validate_gray(image)
+    validate_kernel(kernel)
+
+    if border not in ["ignore", "replicate"]:
+        raise ValueError(
+            "Estratégia de borda inválida. Use 'ignore' ou 'replicate'."
+        )
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    kernel_size = len(kernel)
+    offset = kernel_size // 2
+
+    for y in range(height):
+        for x in range(width):
+
+            if border == "ignore":
+                if (
+                    x - offset < 0
+                    or x + offset >= width
+                    or y - offset < 0
+                    or y + offset >= height
+                ):
+                    new_image.putpixel(
+                        (x, y),
+                        image.getpixel((x, y))
+                    )
+                    continue
+
+            total = 0.0
+
+            for ky in range(kernel_size):
+                for kx in range(kernel_size):
+
+                    pixel_x = x + kx - offset
+                    pixel_y = y + ky - offset
+
+                    if border == "replicate":
+                        pixel = get_pixel_replicate(
+                            image,
+                            pixel_x,
+                            pixel_y
+                        )
+                    else:
+                        pixel = image.getpixel(
+                            (pixel_x, pixel_y)
+                        )
+
+                    total += pixel * kernel[ky][kx]
+
+            total = round(total)
+
+            if total < 0:
+                total = 0
+
+            if total > 255:
+                total = 255
+
+            new_image.putpixel(
+                (x, y),
+                total
+            )
+
+    new_image.save(output_path)
+
+def mean_3x3(input_path, output_path, border="ignore"):
+    kernel = [
+        [1/9, 1/9, 1/9],
+        [1/9, 1/9, 1/9],
+        [1/9, 1/9, 1/9]
+    ]
+
+    convolution(
+        input_path,
+        output_path,
+        kernel,
+        border
+    )
+
+
+def weighted_3x3(input_path, output_path, border="ignore"):
+    kernel = [
+        [1/16, 2/16, 1/16],
+        [2/16, 4/16, 2/16],
+        [1/16, 2/16, 1/16]
+    ]
+
+    convolution(
+        input_path,
+        output_path,
+        kernel,
+        border
+    )
+
+
+def mean_5x5(input_path, output_path, border="ignore"):
+    kernel = [
+        [1/25, 1/25, 1/25, 1/25, 1/25],
+        [1/25, 1/25, 1/25, 1/25, 1/25],
+        [1/25, 1/25, 1/25, 1/25, 1/25],
+        [1/25, 1/25, 1/25, 1/25, 1/25],
+        [1/25, 1/25, 1/25, 1/25, 1/25]
+    ]
+
+    convolution(
+        input_path,
+        output_path,
+        kernel,
+        border
+    )
+
+def laplacian(input_path, output_path, border="ignore"):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    kernel = [
+        [0, 1, 0],
+        [1, -4, 1],
+        [0, 1, 0]
+    ]
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+
+            total = 0
+            valid = True
+
+            for ky in range(3):
+                for kx in range(3):
+
+                    px = x + kx - 1
+                    py = y + ky - 1
+
+                    if border == "ignore":
+                        if px < 0 or px >= width or py < 0 or py >= height:
+                            valid = False
+                            break
+
+                    elif border == "replicate":
+                        if px < 0:
+                            px = 0
+                        elif px >= width:
+                            px = width - 1
+
+                        if py < 0:
+                            py = 0
+                        elif py >= height:
+                            py = height - 1
+
+                    else:
+                        raise ValueError(
+                            "Estratégia de borda inválida."
+                        )
+
+                    pixel = image.getpixel((px, py))
+                    total += pixel * kernel[ky][kx]
+
+                if not valid:
+                    break
+
+            if not valid:
+                new_pixel = image.getpixel((x, y))
+            else:
+                # O Laplaciano pode produzir valores negativos.
+                # Para visualizar a intensidade da borda,
+                # usamos o valor absoluto.
+                new_pixel = abs(total)
+
+                if new_pixel > 255:
+                    new_pixel = 255
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+def sharpen_laplacian(input_path, output_path, border="ignore"):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    kernel = [
+        [0, 1, 0],
+        [1, -4, 1],
+        [0, 1, 0]
+    ]
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+            total = 0
+
+            for ky in range(3):
+                for kx in range(3):
+
+                    px = x + kx - 1
+                    py = y + ky - 1
+
+                    if border == "ignore":
+                        if px < 0 or px >= width or py < 0 or py >= height:
+                            total = None
+                            break
+
+                    elif border == "replicate":
+                        if px < 0:
+                            px = 0
+                        elif px >= width:
+                            px = width - 1
+
+                        if py < 0:
+                            py = 0
+                        elif py >= height:
+                            py = height - 1
+
+                    else:
+                        raise ValueError(
+                            "Estratégia de borda inválida."
+                        )
+
+                    if total is not None:
+                        pixel = image.getpixel((px, py))
+                        total += pixel * kernel[ky][kx]
+
+                if total is None:
+                    break
+
+            if total is None:
+                new_pixel = image.getpixel((x, y))
+            else:
+                new_pixel = image.getpixel((x, y)) - total
+
+                if new_pixel < 0:
+                    new_pixel = 0
+
+                if new_pixel > 255:
+                    new_pixel = 255
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+def sobel_gx(input_path, output_path, border="ignore"):
+    kernel = [
+        [-1, 0, 1],
+        [-2, 0, 2],
+        [-1, 0, 1]
+    ]
+
+    convolution(
+        input_path,
+        output_path,
+        kernel,
+        border
+    )
+
+def sobel_gy(input_path, output_path, border="ignore"):
+    kernel = [
+        [-1, -2, -1],
+        [0, 0, 0],
+        [1, 2, 1]
+    ]
+
+    convolution(
+        input_path,
+        output_path,
+        kernel,
+        border
+    )
+
+def sobel_magnitude(input_path, output_path, border="ignore"):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    gx_kernel = [
+        [-1, 0, 1],
+        [-2, 0, 2],
+        [-1, 0, 1]
+    ]
+
+    gy_kernel = [
+        [-1, -2, -1],
+        [0, 0, 0],
+        [1, 2, 1]
+    ]
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+
+            gx = 0
+            gy = 0
+            valid = True
+
+            for ky in range(3):
+                for kx in range(3):
+
+                    px = x + kx - 1
+                    py = y + ky - 1
+
+                    if border == "ignore":
+                        if px < 0 or px >= width or py < 0 or py >= height:
+                            valid = False
+                            break
+
+                    elif border == "replicate":
+                        if px < 0:
+                            px = 0
+                        elif px >= width:
+                            px = width - 1
+
+                        if py < 0:
+                            py = 0
+                        elif py >= height:
+                            py = height - 1
+
+                    else:
+                        raise ValueError(
+                            "Estratégia de borda inválida."
+                        )
+
+                    pixel = image.getpixel((px, py))
+
+                    gx += pixel * gx_kernel[ky][kx]
+                    gy += pixel * gy_kernel[ky][kx]
+
+                if not valid:
+                    break
+
+            if not valid:
+                new_pixel = image.getpixel((x, y))
+            else:
+                magnitude = math.sqrt(gx ** 2 + gy ** 2)
+
+                if magnitude > 255:
+                    magnitude = 255
+
+                new_pixel = round(magnitude)
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+def sobel_magnitude_approx(input_path, output_path, border="ignore"):
+    image = open_image(input_path)
+
+    validate_gray(image)
+
+    gx_kernel = [
+        [-1, 0, 1],
+        [-2, 0, 2],
+        [-1, 0, 1]
+    ]
+
+    gy_kernel = [
+        [-1, -2, -1],
+        [0, 0, 0],
+        [1, 2, 1]
+    ]
+
+    width, height = image.size
+    new_image = Image.new("L", image.size)
+
+    for y in range(height):
+        for x in range(width):
+
+            gx = 0
+            gy = 0
+            valid = True
+
+            for ky in range(3):
+                for kx in range(3):
+
+                    px = x + kx - 1
+                    py = y + ky - 1
+
+                    if border == "ignore":
+                        if px < 0 or px >= width or py < 0 or py >= height:
+                            valid = False
+                            break
+
+                    elif border == "replicate":
+                        if px < 0:
+                            px = 0
+                        elif px >= width:
+                            px = width - 1
+
+                        if py < 0:
+                            py = 0
+                        elif py >= height:
+                            py = height - 1
+
+                    else:
+                        raise ValueError(
+                            "Estratégia de borda inválida."
+                        )
+
+                    pixel = image.getpixel((px, py))
+
+                    gx += pixel * gx_kernel[ky][kx]
+                    gy += pixel * gy_kernel[ky][kx]
+
+                if not valid:
+                    break
+
+            if not valid:
+                new_pixel = image.getpixel((x, y))
+            else:
+                magnitude = abs(gx) + abs(gy)
+
+                if magnitude > 255:
+                    magnitude = 255
+
+                new_pixel = round(magnitude)
+
+            new_image.putpixel((x, y), new_pixel)
+
+    new_image.save(output_path)
+
+def sobel(input_path, output_path, border="ignore"):
+    sobel_magnitude(
+        input_path,
+        output_path,
+        border
+    )
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -537,6 +1008,36 @@ def main():
 
     elif args.operation == "histogram":
         histogram(args.input, args.output)
+
+    elif args.operation == "mean_3x3":
+        mean_3x3(args.input, args.output)
+
+    elif args.operation == "weighted_3x3":
+        weighted_3x3(args.input, args.output)
+
+    elif args.operation == "mean_5x5":
+        mean_5x5(args.input, args.output)
+
+    elif args.operation == "laplacian":
+        laplacian(args.input, args.output)
+
+    elif args.operation == "sharpen_laplacian":
+        sharpen_laplacian(args.input, args.output)
+
+    elif args.operation == "sobel_gx":
+        sobel_gx(args.input, args.output)
+
+    elif args.operation == "sobel_gy":
+        sobel_gy(args.input, args.output)
+
+    elif args.operation == "sobel_magnitude":
+        sobel_magnitude(args.input, args.output)
+
+    elif args.operation == "sobel_magnitude_approx":
+        sobel_magnitude_approx(args.input, args.output)
+
+    elif args.operation == "sobel":
+        sobel(args.input, args.output)
 
     else:
         print(f"Operação não implementada: {args.operation}")

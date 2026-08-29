@@ -2,7 +2,7 @@ from PIL import Image
 
 
 def test_copy():
-    original = Image.open("images/input/teste.png")
+    original = Image.open("images/input/m1_1_a_rgb_quantizacao.png")
     copy = Image.open("images/output/copy.png")
 
     if original.size != copy.size:
